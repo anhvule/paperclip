@@ -7,6 +7,8 @@ import { MemoryRouter, useLocation } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "./App";
 import { ApiError } from "./api/client";
+import { TooltipProvider } from "./components/ui/tooltip";
+import { BreadcrumbProvider } from "./context/BreadcrumbContext";
 import { CompanyProvider } from "./context/CompanyContext";
 import { DialogProvider } from "./context/DialogContext";
 import { queryKeys } from "./lib/queryKeys";
@@ -81,7 +83,11 @@ describe("App when the company list request is refused", () => {
             <CompanyProvider>
               <DialogProvider>
                 <LocationProbe />
-                <App />
+                <TooltipProvider>
+                  <BreadcrumbProvider>
+                    <App />
+                  </BreadcrumbProvider>
+                </TooltipProvider>
               </DialogProvider>
             </CompanyProvider>
           </MemoryRouter>
