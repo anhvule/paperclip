@@ -299,7 +299,7 @@ export function CompanyProvider({ children }: { children: ReactNode }) {
       selectedCompanyId: selectionBelongsToPreviousAccount ? null : selectedCompanyId,
       selectedCompany,
       selectionSource,
-      loading: isLoading,
+      loading: isLoading && !companyListUnavailable,
       error: error as Error | null,
       companyListUnavailable,
       retryCompanies,

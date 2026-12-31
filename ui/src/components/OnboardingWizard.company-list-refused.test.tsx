@@ -2,7 +2,7 @@
 
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter, useNavigate } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { OnboardingWizard } from "./OnboardingWizard";
@@ -30,6 +30,14 @@ vi.mock("../context/DialogContext", () => ({
 }));
 
 vi.mock("./onboarding/OnboardingCharacter", () => ({ OnboardingCharacter: () => null }));
+
+const BETA = { id: "company-2", name: "Beta", issuePrefix: "BET", status: "active" };
+
+let goTo: ReturnType<typeof useNavigate>;
+function NavigateProbe() {
+  goTo = useNavigate();
+  return null;
+}
 
 const ANSWERED_EMPTY = { companies: [], loading: false, companyListUnavailable: false };
 const LOADING = { companies: [], loading: true, companyListUnavailable: false };
@@ -65,6 +73,7 @@ describe("OnboardingWizard on an onboarding route when the company list is not k
       root.render(
         <QueryClientProvider client={client}>
           <MemoryRouter initialEntries={[path]}>
+            <NavigateProbe />
             <OnboardingWizard />
           </MemoryRouter>
         </QueryClientProvider>,
@@ -97,5 +106,18 @@ describe("OnboardingWizard on an onboarding route when the company list is not k
     await show(REFUSED, "/ACM/onboarding");
     expect(document.querySelector("#onboarding-agent-name")).not.toBeNull();
     expect(wizard()?.textContent).toBe(before);
+  });
+
+  it.each(["/BET/onboarding", "/onboarding"])("does not carry a run over to %s while the list is refused", async (nextPath) => {
+    await show({ ...ANSWERED_EMPTY, companies: [ACME, BETA] }, "/ACM/onboarding");
+    expect(wizard()).not.toBeNull();
+    await show(REFUSED, "/ACM/onboarding");
+    expect(wizard()).not.toBeNull();
+
+    await act(async () => { await goTo(nextPath); });
+    expect(wizard()).toBeNull();
+
+    await show({ ...ANSWERED_EMPTY, companies: [ACME, BETA] }, "/ACM/onboarding");
+    expect(wizard()).not.toBeNull();
   });
 });

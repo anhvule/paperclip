@@ -108,7 +108,6 @@ import {
   canGoBackFromOnboardingStep,
   canJumpToOnboardingStep,
   companyPrefixFromOnboardingPath,
-  isOnboardingPath,
   resolveRouteOnboardingOptions,
 } from "../lib/onboarding-route";
 import { useDeploymentHealth } from "../hooks/useDeploymentHealth";
@@ -424,20 +423,27 @@ function OnboardingWizardInner({
 
   // Support opening the wizard from a route (e.g. /onboarding or an existing
   // company's "add agent" entry point) in addition to the dialog context.
-  const answeredRouteOptionsRef = useRef<ReturnType<typeof resolveRouteOnboardingOptions>>(null);
-  if (!isOnboardingPath(location.pathname)) {
-    answeredRouteOptionsRef.current = null;
-  } else if (!companiesLoading && !companyListUnavailable) {
-    answeredRouteOptionsRef.current = resolveRouteOnboardingOptions({
+  const answeredRouteRef = useRef<{
+    pathname: string;
+    options: ReturnType<typeof resolveRouteOnboardingOptions>;
+  } | null>(null);
+  if (!companiesLoading && !companyListUnavailable) {
+    answeredRouteRef.current = {
       pathname: location.pathname,
-      companyPrefix,
-      companies,
-      cloudManaged: companyCreationLocalDisabled,
-    });
-  } else if (companiesLoading && (companyPrefix || answeredRouteOptionsRef.current?.companyId)) {
-    answeredRouteOptionsRef.current = null;
+      options: resolveRouteOnboardingOptions({
+        pathname: location.pathname,
+        companyPrefix,
+        companies,
+        cloudManaged: companyCreationLocalDisabled,
+      }),
+    };
+  } else if (
+    answeredRouteRef.current?.pathname !== location.pathname
+    || (companiesLoading && (companyPrefix || answeredRouteRef.current.options?.companyId))
+  ) {
+    answeredRouteRef.current = null;
   }
-  const routeOnboardingOptions = answeredRouteOptionsRef.current;
+  const routeOnboardingOptions = answeredRouteRef.current?.options ?? null;
   const effectiveOnboardingOpen =
     onboardingOpen || (routeOnboardingOptions !== null && !routeDismissed);
   const effectiveOnboardingOptions = onboardingOpen

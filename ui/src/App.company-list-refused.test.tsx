@@ -142,6 +142,22 @@ describe("App when the company list request is refused", () => {
     expect(client.getQueryData(queryKeys.auth.session)).toEqual(LOCAL_SESSION);
   });
 
+  it.each(["/", "/issues", "/instance/settings"])("keeps retrying at %s when the session read fails after a refusal", async (path) => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    api.listCompanies.mockRejectedValue(new ApiError("User access required", 403, null));
+    await openAt(path);
+    await waitFor(() => expect(retryButton()).toBeDefined());
+
+    api.getSession.mockRejectedValue(new ApiError("Internal server error", 500, null));
+    await act(async () => { await vi.advanceTimersByTimeAsync(3_000); });
+    await waitFor(() => expect(retryButton()).toBeDefined());
+
+    api.getSession.mockResolvedValue(LOCAL_SESSION);
+    api.listCompanies.mockResolvedValue([COMPANY]);
+    await act(async () => { await vi.advanceTimersByTimeAsync(10_000); });
+    await waitFor(() => expect(location()).toMatch(/^\/PAP\//));
+  });
+
   it("still sends an account with a genuinely empty list to onboarding", async () => {
     api.listCompanies.mockResolvedValue([]);
     await openAt("/");
