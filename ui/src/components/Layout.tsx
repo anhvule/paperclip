@@ -68,6 +68,8 @@ import {
 } from "../lib/shell-navigation";
 import { cn } from "../lib/utils";
 import { NotFoundPage } from "../pages/NotFound";
+import { CompanyListUnavailable } from "./CompanyListUnavailable";
+import { useCompanyListRecovery } from "../hooks/useCompanyListRecovery";
 import { PluginSlotMount, resolveRouteSidebarSlot, usePluginSlots } from "../plugins/slots";
 import { DEVICE_STORAGE_KEYS } from "@/lib/device-storage";
 
@@ -106,6 +108,7 @@ export function Layout({ sidebarSections }: { sidebarSections?: ReactNode }) {
   const {
     companies,
     loading: companiesLoading,
+    companyListUnavailable,
     selectedCompany,
     selectedCompanyId,
     selectionSource,
@@ -187,6 +190,8 @@ export function Layout({ sidebarSections }: { sidebarSections?: ReactNode }) {
     const requestedPrefix = companyPrefix.toUpperCase();
     return companies.find((company) => company.issuePrefix.toUpperCase() === requestedPrefix) ?? null;
   }, [companies, companyPrefix]);
+  const companyRequiredButUnavailable = companyListUnavailable && !selectedCompanyId;
+  useCompanyListRecovery({ enabled: !companyRequiredButUnavailable });
   const hasUnknownCompanyPrefix =
     Boolean(companyPrefix) && !companiesLoading && companies.length > 0 && !matchedCompany;
   const pluginRoutePath = useMemo(
@@ -331,7 +336,7 @@ export function Layout({ sidebarSections }: { sidebarSections?: ReactNode }) {
   }, [companyPrefix, contextualSurface, location.pathname]);
 
   useEffect(() => {
-    if (companiesLoading || onboardingTriggered.current) return;
+    if (companiesLoading || companyListUnavailable || onboardingTriggered.current) return;
     if (health?.deploymentMode === "authenticated") return;
     // Cloud provisions the single company for a stack, and POST /companies is a
     // 403 floor there — auto-opening the wizard could only dead-end.
@@ -340,7 +345,7 @@ export function Layout({ sidebarSections }: { sidebarSections?: ReactNode }) {
       onboardingTriggered.current = true;
       openOnboarding();
     }
-  }, [companies, companiesLoading, openOnboarding, health?.cloud, health?.deploymentMode]);
+  }, [companies, companiesLoading, companyListUnavailable, openOnboarding, health?.cloud, health?.deploymentMode]);
 
   useEffect(() => {
     if (!companyPrefix || companiesLoading || companies.length === 0) return;
@@ -674,7 +679,9 @@ export function Layout({ sidebarSections }: { sidebarSections?: ReactNode }) {
                   : "overflow-auto [scrollbar-gutter:stable]",
               )}
             >
-              {hasUnknownCompanyPrefix ? (
+              {companyRequiredButUnavailable ? (
+                <CompanyListUnavailable />
+              ) : hasUnknownCompanyPrefix ? (
                 <NotFoundPage
                   scope="invalid_company_prefix"
                   requestedPrefix={companyPrefix ?? selectedCompany?.issuePrefix}

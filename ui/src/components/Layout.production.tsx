@@ -67,6 +67,8 @@ import { pinDocumentScrollToZero } from "../lib/pin-document-scroll";
 import { cn } from "../lib/utils";
 import { classifyShellRoute } from "../lib/shell-navigation";
 import { NotFoundPage } from "../pages/NotFound";
+import { CompanyListUnavailable } from "./CompanyListUnavailable";
+import { useCompanyListRecovery } from "../hooks/useCompanyListRecovery";
 import {
   PluginSlotMount,
   resolveRouteSidebarSlot,
@@ -123,6 +125,7 @@ export function Layout() {
   const {
     companies,
     loading: companiesLoading,
+    companyListUnavailable,
     selectedCompany,
     selectedCompanyId,
     selectionSource,
@@ -179,6 +182,8 @@ export function Layout() {
       ) ?? null
     );
   }, [companies, companyPrefix]);
+  const companyRequiredButUnavailable = companyListUnavailable && !selectedCompanyId;
+  useCompanyListRecovery({ enabled: !companyRequiredButUnavailable });
   const hasUnknownCompanyPrefix =
     Boolean(companyPrefix) &&
     !companiesLoading &&
@@ -238,7 +243,7 @@ export function Layout() {
   });
 
   useEffect(() => {
-    if (companiesLoading || onboardingTriggered.current) return;
+    if (companiesLoading || companyListUnavailable || onboardingTriggered.current) return;
     if (health?.deploymentMode === "authenticated") return;
     // Cloud provisions the single company for a stack, and POST /companies is a
     // 403 floor there — auto-opening the wizard could only dead-end.
@@ -250,6 +255,7 @@ export function Layout() {
   }, [
     companies,
     companiesLoading,
+    companyListUnavailable,
     openOnboarding,
     health?.cloud,
     health?.deploymentMode,
@@ -597,7 +603,9 @@ export function Layout() {
                     : "overflow-auto [scrollbar-gutter:stable]",
                 )}
               >
-                {hasUnknownCompanyPrefix ? (
+                {companyRequiredButUnavailable ? (
+                  <CompanyListUnavailable />
+                ) : hasUnknownCompanyPrefix ? (
                   <NotFoundPage
                     scope="invalid_company_prefix"
                     requestedPrefix={

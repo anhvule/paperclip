@@ -466,7 +466,7 @@ function OnboardingWizardInner({
     onboardingRouteDismissed: routeDismissed,
     setOnboardingRouteDismissed: setRouteDismissed,
   } = useDialog();
-  const { companies, setSelectedCompanyId, loading: companiesLoading } = useCompany();
+  const { companies, setSelectedCompanyId, loading: companiesLoading, companyListUnavailable } = useCompany();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const location = useLocation();
@@ -497,15 +497,27 @@ function OnboardingWizardInner({
   // wrong step. The step no longer depends on the answer, so the wait bought
   // nothing but a slower open. Companies still gate it — the resolver needs
   // them to match the prefix at all.
-  const routeOnboardingOptions =
-    companyPrefix && companiesLoading
-      ? null
-      : resolveRouteOnboardingOptions({
-          pathname: location.pathname,
-          companyPrefix,
-          companies,
-          cloudManaged: Boolean(cloudInstance),
-        });
+  const answeredRouteRef = useRef<{
+    pathname: string;
+    options: ReturnType<typeof resolveRouteOnboardingOptions>;
+  } | null>(null);
+  if (!companiesLoading && !companyListUnavailable) {
+    answeredRouteRef.current = {
+      pathname: location.pathname,
+      options: resolveRouteOnboardingOptions({
+        pathname: location.pathname,
+        companyPrefix,
+        companies,
+        cloudManaged: Boolean(cloudInstance),
+      }),
+    };
+  } else if (
+    answeredRouteRef.current?.pathname !== location.pathname
+    || (companiesLoading && (companyPrefix || answeredRouteRef.current.options?.companyId))
+  ) {
+    answeredRouteRef.current = null;
+  }
+  const routeOnboardingOptions = answeredRouteRef.current?.options ?? null;
   const effectiveOnboardingOpen =
     onboardingOpen || (routeOnboardingOptions !== null && !routeDismissed);
   const effectiveOnboardingOptions = onboardingOpen

@@ -246,20 +246,23 @@ export function CompanyProvider({ children }: { children: ReactNode }) {
   // the list is unavailable after a retry had already succeeded.
   const retryCompanies = useCallback(async () => {
     try {
+      if (companyListUnauthorized) {
+        await queryClient.invalidateQueries({ queryKey: queryKeys.auth.session });
+      }
       await fetchCompanyListForCurrentAccount(queryClient);
     } catch {
       // Not swallowed — `fetchQuery` records it on the query, which is where
       // `companyListUnavailable` below reads it from. Caught only so the
       // rejection does not go unhandled.
     }
-  }, [queryClient]);
+  }, [companyListUnauthorized, queryClient]);
 
   // Empty because we could not find out, as opposed to empty because the account
   // owns nothing. Derived from the query rather than tracked alongside it: the
   // query is the only thing that knows whether the last attempt succeeded, and a
   // second copy of that answer drifts — it did, reporting a failure over a later
   // empty list that was simply the truth.
-  const companyListUnavailable = companies.length === 0 && Boolean(error);
+  const companyListUnavailable = companies.length === 0 && (Boolean(error) || companyListUnauthorized);
 
   const createMutation = useMutation({
     mutationFn: (data: {
@@ -296,7 +299,7 @@ export function CompanyProvider({ children }: { children: ReactNode }) {
       selectedCompanyId: selectionBelongsToPreviousAccount ? null : selectedCompanyId,
       selectedCompany,
       selectionSource,
-      loading: isLoading,
+      loading: isLoading && !companyListUnavailable,
       error: error as Error | null,
       companyListUnavailable,
       retryCompanies,

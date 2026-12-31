@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 
+import { act } from "react";
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
@@ -17,6 +18,15 @@ const mockSidebarState = {
 };
 
 const mockUsePluginSlots = vi.fn();
+const mockOpenOnboarding = vi.fn();
+const mockRetryCompanies = vi.fn(async () => {});
+const LOADED_COMPANY_STATE = {
+  companies: [{ id: "company-1", name: "Paperclip", issuePrefix: "PAP", status: "active" }],
+  selectedCompany: { id: "company-1", name: "Paperclip", issuePrefix: "PAP", status: "active" } as object | null,
+  selectedCompanyId: "company-1" as string | null,
+  companyListUnavailable: false,
+};
+let mockCompanyState = LOADED_COMPANY_STATE;
 
 vi.mock("../context/SidebarContext", () => ({
   useSidebar: () => mockSidebarState,
@@ -24,17 +34,17 @@ vi.mock("../context/SidebarContext", () => ({
 
 vi.mock("../context/CompanyContext", () => ({
   useCompany: () => ({
-    companies: [{ id: "company-1", name: "Paperclip", issuePrefix: "PAP", status: "active" }],
+    ...mockCompanyState,
     loading: false,
-    selectedCompany: { id: "company-1", name: "Paperclip", issuePrefix: "PAP", status: "active" },
-    selectedCompanyId: "company-1",
+    error: null,
+    retryCompanies: mockRetryCompanies,
     selectionSource: "manual",
     setSelectedCompanyId: vi.fn(),
   }),
 }));
 
 vi.mock("../context/DialogContext", () => ({
-  useDialogActions: () => ({ openNewIssue: vi.fn(), openOnboarding: vi.fn() }),
+  useDialogActions: () => ({ openNewIssue: vi.fn(), openOnboarding: mockOpenOnboarding }),
 }));
 
 vi.mock("../context/PanelContext", () => ({
@@ -222,6 +232,7 @@ describe("Layout mobile drawer & contextual navigation", () => {
     document.body.appendChild(container);
     mockSidebarState.sidebarOpen = true;
     mockSidebarState.isMobile = true;
+    mockCompanyState = LOADED_COMPANY_STATE;
     mockUsePluginSlots.mockReturnValue({ slots: [] });
   });
 
@@ -232,7 +243,7 @@ describe("Layout mobile drawer & contextual navigation", () => {
     vi.clearAllMocks();
   });
 
-  function renderAt(path: string) {
+  function renderAt(path: string, LayoutComponent = Layout) {
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     queryClient.setQueryData(queryKeys.health, { status: "ok", deploymentMode: "local_trusted" });
     if (!root) root = createRoot(container);
@@ -241,7 +252,7 @@ describe("Layout mobile drawer & contextual navigation", () => {
         <QueryClientProvider client={queryClient}>
           <MemoryRouter initialEntries={[path]}>
             <Routes>
-              <Route path="/:companyPrefix" element={<Layout />}>
+              <Route path="/:companyPrefix" element={<LayoutComponent />}>
                 <Route path="agents/:agentId/:tab" element={<div>Agent Page</div>} />
                 <Route path="apps/chat/connect" element={<div>Chat Connect Page</div>} />
                 <Route path="custom-plugin" element={<div>Plugin Page</div>} />
@@ -282,6 +293,41 @@ describe("Layout mobile drawer & contextual navigation", () => {
     expect(drawer).not.toBeNull();
     expect(Boolean(bottomNav!.compareDocumentPosition(backdrop!) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true);
     expect(Boolean(backdrop!.compareDocumentPosition(drawer!) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true);
+  });
+
+  describe.each([["Layout", Layout], ["ProductionLayout", ProductionLayout]])("%s without a usable company list", (_name, LayoutComponent) => {
+    it("shows a retry state instead of opening onboarding when the company list was refused", async () => {
+      mockCompanyState = { companies: [], selectedCompany: null, selectedCompanyId: null, companyListUnavailable: true };
+      await act(async () => {
+        renderAt("/PAP/agents/codexcoder/overview", LayoutComponent);
+      });
+
+      expect(mockOpenOnboarding).not.toHaveBeenCalled();
+      expect(container.textContent).not.toContain("Agent Page");
+      const retry = [...container.querySelectorAll("button")].find((button) => button.textContent === "Retry");
+      expect(retry).toBeDefined();
+      await act(async () => retry!.click());
+      expect(mockRetryCompanies).toHaveBeenCalledTimes(1);
+    });
+
+    it("keeps the open page mounted when a later list refresh is refused", async () => {
+      mockCompanyState = { ...LOADED_COMPANY_STATE, companies: [], selectedCompany: null, companyListUnavailable: true };
+      await act(async () => {
+        renderAt("/PAP/agents/codexcoder/overview", LayoutComponent);
+      });
+
+      expect(container.textContent).toContain("Agent Page");
+      expect(mockOpenOnboarding).not.toHaveBeenCalled();
+    });
+
+    it("still opens onboarding for an account that owns no company", async () => {
+      mockCompanyState = { companies: [], selectedCompany: null, selectedCompanyId: null, companyListUnavailable: false };
+      await act(async () => {
+        renderAt("/PAP/agents/codexcoder/overview", LayoutComponent);
+      });
+
+      expect(mockOpenOnboarding).toHaveBeenCalledTimes(1);
+    });
   });
 
   it("never traps mobile drawer on plugin routeSidebar routes without inline nav: provides Workspace escape button", () => {
