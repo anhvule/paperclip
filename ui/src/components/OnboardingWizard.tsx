@@ -401,7 +401,7 @@ function OnboardingWizardInner({
     onboardingRouteDismissed: routeDismissed,
     setOnboardingRouteDismissed: setRouteDismissed,
   } = useDialog();
-  const { companies, setSelectedCompanyId, loading: companiesLoading } = useCompany();
+  const { companies, setSelectedCompanyId, loading: companiesLoading, companyListUnavailable } = useCompany();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const location = useLocation();
@@ -423,15 +423,27 @@ function OnboardingWizardInner({
 
   // Support opening the wizard from a route (e.g. /onboarding or an existing
   // company's "add agent" entry point) in addition to the dialog context.
-  const routeOnboardingOptions =
-    companyPrefix && companiesLoading
-      ? null
-      : resolveRouteOnboardingOptions({
-          pathname: location.pathname,
-          companyPrefix,
-          companies,
-          cloudManaged: companyCreationLocalDisabled,
-        });
+  const answeredRouteRef = useRef<{
+    pathname: string;
+    options: ReturnType<typeof resolveRouteOnboardingOptions>;
+  } | null>(null);
+  if (!companiesLoading && !companyListUnavailable) {
+    answeredRouteRef.current = {
+      pathname: location.pathname,
+      options: resolveRouteOnboardingOptions({
+        pathname: location.pathname,
+        companyPrefix,
+        companies,
+        cloudManaged: companyCreationLocalDisabled,
+      }),
+    };
+  } else if (
+    answeredRouteRef.current?.pathname !== location.pathname
+    || (companiesLoading && (companyPrefix || answeredRouteRef.current.options?.companyId))
+  ) {
+    answeredRouteRef.current = null;
+  }
+  const routeOnboardingOptions = answeredRouteRef.current?.options ?? null;
   const effectiveOnboardingOpen =
     onboardingOpen || (routeOnboardingOptions !== null && !routeDismissed);
   const effectiveOnboardingOptions = onboardingOpen
